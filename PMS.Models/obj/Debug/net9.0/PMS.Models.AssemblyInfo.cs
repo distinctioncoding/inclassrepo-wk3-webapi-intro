@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("PMS.Models")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d9fe86bdf56ae2bf040a642a7ccd82b035391f82")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4d6d75eb00862e3ee3cea4748e725dace191851e")]
 [assembly: System.Reflection.AssemblyProductAttribute("PMS.Models")]
 [assembly: System.Reflection.AssemblyTitleAttribute("PMS.Models")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
