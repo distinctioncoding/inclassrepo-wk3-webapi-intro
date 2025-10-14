@@ -14,4 +14,9 @@ public class Order
     {
         PaintProducts = new List<PaintProduct>();
     }
+
+    public int GetPaintProductNumberWithinOrder()
+    {
+        return PaintProducts.Count;
+    }
 }
