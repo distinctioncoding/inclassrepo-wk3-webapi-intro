@@ -13,75 +13,115 @@ namespace PMS.API.Controllers
     [ApiController]
     public class OrdersController : ControllerBase
     {
-        private IOrderService _orderService;
-        public OrdersController(IOrderService orderService)
+        private readonly IOrderService _orderService;
+        private readonly PMSDbContext _dbContext;
+        
+        public OrdersController(IOrderService orderService, PMSDbContext dbContext)
         {
             _orderService = orderService;
+            _dbContext = dbContext;
         }
 
         [HttpGet("PaginatedOrders")]
-        public IActionResult GetPaginatedOrders([FromQuery] int pageNumber, [FromQuery] int pageSize)
+        public async Task<IActionResult> GetPaginatedOrders([FromQuery] int pageNumber, [FromQuery] int pageSize)
         {
-            List<Order> filteredOrders = _orderService.GetPaginatedOrders(pageNumber, pageSize);
-            return Ok(filteredOrders);
+            try
+            {
+                var filteredOrders = await _orderService.GetPaginatedOrdersAsync(pageNumber, pageSize);
+                return Ok(filteredOrders);
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(ex.Message);
+            }
         }
 
         [HttpGet("{orderId}")]
-        public IActionResult GetOrderById(int orderId)
+        public async Task<IActionResult> GetOrderById(int orderId)
         {
-            var order = _orderService.GetOrderById(orderId);
+            try
+            {
+                var order = await _orderService.GetOrderByIdAsync(orderId);
+                return Ok(order);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(ex.Message);
+            }
+        }
+
+        [HttpGet("{orderId}/get-order-with-products")]
+        public async Task<IActionResult> GetOrderWithProducts(int orderId)
+        {
+            var order = await _dbContext.Orders
+                .Include(o => o.PaintProducts)
+                .FirstOrDefaultAsync(o => o.OrderId == orderId);
+            
+            if (order == null)
+            {
+                return NotFound($"Order with ID {orderId} not found");
+            }
+
             return Ok(order);
         }
 
-        // [HttpGet("{orderId}/get-order-with-products")]
-        // public IActionResult GetOrderWithProducts(int orderId)
-        // {
-        //     var order = _dbContext.Orders.Include(o=>o.PaintProducts).FirstOrDefault(o => o.OrderId == orderId);
-        //     if (order == null)
-        //     {
-        //         return NotFound();
-        //     }
+        [HttpPost]
+        public async Task<IActionResult> CreateEmptyOrder()
+        {
+            var order = new Order();
+            _dbContext.Orders.Add(order);
+            await _dbContext.SaveChangesAsync();
+            return CreatedAtAction(nameof(GetOrderById), new { orderId = order.OrderId }, order);
+        }
 
-        //     return Ok(order);
-        // }
+        [HttpPut("{orderId}/attach-products-to-order")]
+        public async Task<IActionResult> AttachProductsToOrder(int orderId, [FromBody] AttachPaintProductsToOrderRequest request)
+        {
+            request.OrderId = orderId;
 
-        // [HttpPost]
-        // public IActionResult CreateEmptyOrder()
-        // {
-        //     Order order = new Order();
-        //     _dbContext.Orders.Add(order);
-        //     _dbContext.SaveChanges();
-        //     return CreatedAtAction(nameof(GetOrderById), new { orderId = order.OrderId }, order);
-        // }
+            var order = await _dbContext.Orders
+                .Include(o => o.PaintProducts)
+                .FirstOrDefaultAsync(o => o.OrderId == orderId);
 
-        // [HttpPut("{orderId}/attach-products-to-order")]
-        // public IActionResult AttachProductsToOrder(int orderId, [FromBody] AttachPaintProductsToOrderRequest request)
-        // {
-        //     request.OrderId = orderId;
+            if (order == null)
+            {
+                return NotFound($"Order {orderId} is not found");
+            }
 
-        //     var order = _dbContext.Orders.Find(orderId);
+            var attachedProducts = new List<int>();
+            var notFoundProducts = new List<int>();
 
-        //     if (order == null)
-        //     {
-        //         return NotFound($"Order {orderId} is not found");
-        //     }
+            foreach (var productId in request.PaintProductIds)
+            {
+                // Check if product is already attached
+                if (order.PaintProducts.Any(p => p.Id == productId))
+                {
+                    continue;
+                }
 
-        //     foreach (var productId in request.PaintProductIds)
-        //     {
-        //         var product = _dbContext.PaintProducts.Find(productId);
+                var product = await _dbContext.PaintProducts.FindAsync(productId);
 
-        //         if (product == null)
-        //         {
-        //             //business logic
-        //             continue;
-        //         }
+                if (product == null)
+                {
+                    notFoundProducts.Add(productId);
+                    continue;
+                }
 
-        //         order.PaintProducts.Add(product);
-        //     }
-        //     //try to reduce the call directly to database
-        //     _dbContext.SaveChanges();
+                order.PaintProducts.Add(product);
+                attachedProducts.Add(productId);
+            }
 
-        //     return NoContent();
-     //   }
+            await _dbContext.SaveChangesAsync();
+
+            return Ok(new { 
+                Message = "Products attached successfully",
+                AttachedProducts = attachedProducts,
+                NotFoundProducts = notFoundProducts
+            });
+        }
     }
 }
